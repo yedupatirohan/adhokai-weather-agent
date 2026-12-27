@@ -1,278 +1,186 @@
-\# AdhokAI Weather Assistant
-
-
+**ADHOKAI WEATHER ASSISTANT**
 
 An AI-powered weather assistant that understands natural-language questions, automatically selects and calls a weather tool, retrieves real-time weather information, and generates human-readable responses using Google's Gemini API.
 
+---
 
+**FEATURES**
 
-\## Features
+1. Natural-language weather queries.
+2. Automatic Gemini function/tool calling.
+3. Current weather information for cities worldwide.
+4. Weather forecasts for up to 7 days.
+5. Temperature, humidity, wind speed, precipitation, and weather conditions.
+6. Handles unrelated questions without unnecessarily calling the weather API.
+7. Input validation and API error handling.
+8. Interactive command-line interface.
 
+---
 
+**TECH STACK**
 
-\- Natural-language weather queries.
+Python 3.12
 
-\- Automatic Gemini function/tool calling.
+Google Gemini API (google-genai)
 
-\- Current weather information for cities worldwide.
+Open-Meteo Weather API
 
-\- Weather forecasts for up to 7 days.
+Requests
 
-\- Temperature, humidity, wind speed, precipitation, and weather conditions.
+python-dotenv
 
-\- Handles unrelated questions without unnecessarily calling the weather API.
+---
 
-\- Input validation and API error handling.
+**ARCHITECTURE**
 
-\- Interactive command-line interface.
+1. User enters a natural-language question.
+2. Gemini understands the question and determines whether the weather tool is required.
+3. Gemini calls `get_weather` with the appropriate location and forecast duration.
+4. The weather tool uses Open-Meteo geocoding and forecast APIs to retrieve actual weather data.
+5. The structured tool result is returned to Gemini.
+6. Gemini generates a clear natural-language response.
 
+---
 
-
-\## Tech Stack
-
-
-
-\- Python 3.12
-
-\- Google Gemini API (`google-genai`)
-
-\- Open-Meteo Weather API
-
-\- Requests
-
-\- python-dotenv
-
-
-
-\## Architecture
-
-
-
-1\. User enters a natural-language question.
-
-2\. Gemini understands the question and determines whether the weather tool is required.
-
-3\. Gemini calls `get\_weather` with the appropriate location and forecast duration.
-
-4\. The weather tool uses Open-Meteo geocoding and forecast APIs to retrieve actual weather data.
-
-5\. The structured tool result is returned to Gemini.
-
-6\. Gemini generates a clear natural-language response.
-
-
-
-\## Project Structure
-
-
+**PROJECT STRUCTURE**
 
 ```text
-
 adhokai-weather-agent/
-
+│
 ├── main.py
-
-├── weather\_tool.py
-
+├── weather_tool.py
+├── test_weather_tool.py
 ├── requirements.txt
-
-├── .env
-
 ├── .gitignore
-
 └── README.md
-
 ```
 
+---
 
+**SETUP INSTRUCTIONS**
 
-\## Setup Instructions
-
-
-
-\### 1. Clone the repository
-
-
+**1. Clone the repository**
 
 ```bash
-
 git clone https://github.com/yedupatirohan/adhokai-weather-agent.git
-
 cd adhokai-weather-agent
-
 ```
 
-
-
-\### 2. Create and activate a virtual environment
-
-
+**2. Create and activate a virtual environment**
 
 ```bash
-
 python -m venv venv
-
 ```
-
-
 
 Windows PowerShell:
 
-
-
 ```powershell
-
-.\\venv\\Scripts\\Activate.ps1
-
+.\venv\Scripts\Activate.ps1
 ```
 
-
-
-\### 3. Install dependencies
-
-
+**3. Install dependencies**
 
 ```bash
-
 pip install -r requirements.txt
-
 ```
 
+**4. Configure the Gemini API key**
 
-
-\### 4. Configure the Gemini API key
-
-
-
-Create a `.env` file in the project root:
-
-
+Create a `.env` file in the project root and add the following configuration:
 
 ```env
-
-GEMINI\_API\_KEY=your\_gemini\_api\_key
-
-GEMINI\_MODEL=gemini-3.8-flash
-
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-3.8-flash
 ```
 
+Get your API key from Google AI Studio:
 
+https://aistudio.google.com/apikey
 
-Get an API key from \[Google AI Studio](https://aistudio.google.com/apikey).
-
-
-
-\### 5. Run the application
-
-
+**5. Run the application**
 
 ```bash
-
 python main.py
-
 ```
 
+---
 
+**EXAMPLE USAGE**
 
-\## Example Usage
-
-
-
-\*\*Current weather\*\*
-
-
+**Current Weather**
 
 ```text
-
 You: What's the weather in Hyderabad?
 
-
-
 Assistant:
 
-\[Tool call] get\_weather
-
-\[Tool result] Success
-
-
+[Tool call] get_weather
+[Tool result] Success
 
 The current weather in Hyderabad is ...
-
 ```
 
-
-
-\*\*Weather forecast\*\*
-
-
+**Weather Forecast**
 
 ```text
-
 You: What's the weather in London for the next 3 days?
-
-
 
 Assistant:
 
-\[Tool call] get\_weather
-
-\[Tool result] Success
-
-
+[Tool call] get_weather
+[Tool result] Success
 
 Here is the 3-day weather forecast for London...
-
 ```
 
-
-
-\*\*Unrelated question\*\*
-
-
+**Unrelated Question**
 
 ```text
-
 You: Explain Python inheritance with an example.
-
-
 
 Assistant:
 
 Inheritance is one of the core concepts of Object-Oriented Programming...
-
 ```
 
+---
 
+**TESTING**
 
-\## APIs Used
+Run the automated unit tests using:
 
+```bash
+python -m unittest -v test_weather_tool
+```
 
+All 7 automated tests pass.
 
-\- \[Google Gemini API](https://ai.google.dev/gemini-api/docs)
+The test suite covers input validation, successful weather responses, invalid locations, API timeouts, and connection errors.
 
-\- \[Open-Meteo API](https://open-meteo.com/)
+---
 
+**APIS USED**
 
+Google Gemini API
 
-\## Security
+https://ai.google.dev/gemini-api/docs
 
+Open-Meteo API
 
+https://open-meteo.com/
+
+---
+
+**SECURITY**
 
 API keys are stored in environment variables and must not be committed to the repository. The `.env` file is excluded through `.gitignore`.
 
+---
 
+**AUTHOR**
 
-\## Author
+**YEDUPATI ROHAN**
 
+GitHub: https://github.com/yedupatirohan
 
-
-\*\*Yedupati Rohan\*\*
-
-
-
-\- GitHub: https://github.com/yedupatirohan
-
-\- LinkedIn: https://www.linkedin.com/in/yedupatirohan/
-
-
-
+LinkedIn: https://www.linkedin.com/in/yedupatirohan/
