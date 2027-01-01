@@ -306,14 +306,15 @@ def _fetch_weather_uncached(location: str, forecast_days: int = 1) -> dict:
         }
 
 
-# Successful weather responses are cached for ten minutes.
-WEATHER_CACHE_TTL = 600
+# Weather cache: one hour fresh, up to 24 hours as fallback.
+WEATHER_CACHE_TTL = 3600
+WEATHER_CACHE_MAX_AGE = 86400
 _WEATHER_CACHE = {}
 _WEATHER_CACHE_LOCK = threading.Lock()
 
 
 def get_weather(location: str, forecast_days: int = 1) -> dict:
-    """Return cached weather when available, otherwise fetch fresh data."""
+    """Return fresh cached weather or fall back to recent data on API failure."""
 
     cacheable = (
         isinstance(location, str)
@@ -332,31 +333,56 @@ def get_weather(location: str, forecast_days: int = 1) -> dict:
     with _WEATHER_CACHE_LOCK:
         cached = _WEATHER_CACHE.get(cache_key)
 
-        if cached and now - cached[0] < WEATHER_CACHE_TTL:
-            logger.info("Weather cache hit | location=%s", location)
-            return copy.deepcopy(cached[1])
+        if cached:
+            age = now - cached[0]
+
+            if age < WEATHER_CACHE_TTL:
+                logger.info("Weather cache hit | location=%s", location)
+                return copy.deepcopy(cached[1])
 
     result = _fetch_weather_uncached(location, forecast_days)
 
     if result.get("success"):
         with _WEATHER_CACHE_LOCK:
-            _WEATHER_CACHE[cache_key] = (time.monotonic(), result)
+            _WEATHER_CACHE[cache_key] = (time.monotonic(), copy.deepcopy(result))
 
-            # Keep the cache bounded and remove expired entries.
-            expired_keys = [
-                key
-                for key, value in _WEATHER_CACHE.items()
-                if time.monotonic() - value[0] >= WEATHER_CACHE_TTL
-            ]
+    elif cached:
+        age = time.monotonic() - cached[0]
+        is_invalid_location = "No matching location found" in result.get("error", "")
 
-            for key in expired_keys:
-                _WEATHER_CACHE.pop(key, None)
+        if age < WEATHER_CACHE_MAX_AGE and not is_invalid_location:
+            logger.warning(
+                "Using stale weather cache | location=%s | age_minutes=%.1f",
+                location,
+                age / 60,
+            )
 
-            while len(_WEATHER_CACHE) > 256:
-                oldest_key = min(
-                    _WEATHER_CACHE,
-                    key=lambda key: _WEATHER_CACHE[key][0],
-                )
-                _WEATHER_CACHE.pop(oldest_key, None)
+            fallback = copy.deepcopy(cached[1])
+            fallback["cache_status"] = "stale"
+            fallback["cache_age_minutes"] = round(age / 60, 1)
+            fallback["cache_warning"] = (
+                "Showing previously retrieved weather because the weather "
+                "service is temporarily unavailable. This information may "
+                "be outdated."
+            )
+            return fallback
+
+    with _WEATHER_CACHE_LOCK:
+        now = time.monotonic()
+
+        expired_keys = [
+            key for key, value in _WEATHER_CACHE.items()
+            if now - value[0] >= WEATHER_CACHE_MAX_AGE
+        ]
+
+        for key in expired_keys:
+            _WEATHER_CACHE.pop(key, None)
+
+        while len(_WEATHER_CACHE) > 256:
+            oldest_key = min(
+                _WEATHER_CACHE,
+                key=lambda key: _WEATHER_CACHE[key][0],
+            )
+            _WEATHER_CACHE.pop(oldest_key, None)
 
     return result

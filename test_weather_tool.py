@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from unittest.mock import Mock, patch
 
 import requests
@@ -280,6 +280,39 @@ class TestWeatherTool(unittest.TestCase):
         self.assertIn("rate-limited", result["error"])
         self.assertEqual(mock_get.call_count, 2)
 
+
+    @patch("weather_tool.requests.get")
+    def test_stale_cache_is_used_when_weather_api_is_rate_limited(
+        self, mock_get
+    ):
+        rate_limit_error = requests.exceptions.HTTPError(
+            "429 Too Many Requests"
+        )
+        rate_limit_error.response = Mock()
+        rate_limit_error.response.status_code = 429
+
+        rate_limited_weather = self.create_weather_response()
+        rate_limited_weather.raise_for_status.side_effect = rate_limit_error
+
+        mock_get.side_effect = [
+            self.create_geocoding_response(),
+            self.create_weather_response(),
+            self.create_geocoding_response(),
+            rate_limited_weather,
+        ]
+
+        with patch("weather_tool.time.monotonic") as mock_clock:
+            mock_clock.return_value = 0
+            first = get_weather("Hyderabad")
+
+            mock_clock.return_value = 3601
+            second = get_weather("Hyderabad")
+
+        self.assertTrue(first["success"])
+        self.assertTrue(second["success"])
+        self.assertEqual(second["cache_status"], "stale")
+        self.assertIn("cache_warning", second)
+        self.assertEqual(mock_get.call_count, 4)
 
 if __name__ == "__main__":
     unittest.main()
