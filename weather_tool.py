@@ -1,4 +1,7 @@
-﻿import logging
+﻿import copy
+import logging
+import threading
+import time
 
 import requests
 
@@ -42,7 +45,7 @@ WEATHER_CODES = {
 }
 
 
-def get_weather(location: str, forecast_days: int = 1) -> dict:
+def _fetch_weather_uncached(location: str, forecast_days: int = 1) -> dict:
     """Fetch current weather and daily forecasts for a city."""
 
     # Validate location.
@@ -247,7 +250,26 @@ def get_weather(location: str, forecast_days: int = 1) -> dict:
             "error": "Weather service timed out. Please try again.",
         }
 
-    except requests.exceptions.HTTPError:
+    except requests.exceptions.HTTPError as exc:
+        status_code = (
+            exc.response.status_code
+            if exc.response is not None
+            else None
+        )
+
+        if status_code == 429:
+            logger.warning(
+                "Weather service rate limit reached | location=%s",
+                location,
+            )
+            return {
+                "success": False,
+                "error": (
+                    "Weather service is temporarily rate-limited. "
+                    "Please try again in a few minutes."
+                ),
+            }
+
         logger.exception(
             "Weather service returned an HTTP error | location=%s",
             location,
@@ -279,3 +301,59 @@ def get_weather(location: str, forecast_days: int = 1) -> dict:
             "success": False,
             "error": "Unexpected weather API response.",
         }
+
+
+# Successful weather responses are cached for ten minutes.
+WEATHER_CACHE_TTL = 600
+_WEATHER_CACHE = {}
+_WEATHER_CACHE_LOCK = threading.Lock()
+
+
+def get_weather(location: str, forecast_days: int = 1) -> dict:
+    """Return cached weather when available, otherwise fetch fresh data."""
+
+    cacheable = (
+        isinstance(location, str)
+        and isinstance(forecast_days, int)
+        and not isinstance(forecast_days, bool)
+        and 1 <= forecast_days <= 7
+        and bool(location.strip())
+    )
+
+    if not cacheable:
+        return _fetch_weather_uncached(location, forecast_days)
+
+    cache_key = (location.strip().casefold(), forecast_days)
+    now = time.monotonic()
+
+    with _WEATHER_CACHE_LOCK:
+        cached = _WEATHER_CACHE.get(cache_key)
+
+        if cached and now - cached[0] < WEATHER_CACHE_TTL:
+            logger.info("Weather cache hit | location=%s", location)
+            return copy.deepcopy(cached[1])
+
+    result = _fetch_weather_uncached(location, forecast_days)
+
+    if result.get("success"):
+        with _WEATHER_CACHE_LOCK:
+            _WEATHER_CACHE[cache_key] = (time.monotonic(), result)
+
+            # Keep the cache bounded and remove expired entries.
+            expired_keys = [
+                key
+                for key, value in _WEATHER_CACHE.items()
+                if time.monotonic() - value[0] >= WEATHER_CACHE_TTL
+            ]
+
+            for key in expired_keys:
+                _WEATHER_CACHE.pop(key, None)
+
+            while len(_WEATHER_CACHE) > 256:
+                oldest_key = min(
+                    _WEATHER_CACHE,
+                    key=lambda key: _WEATHER_CACHE[key][0],
+                )
+                _WEATHER_CACHE.pop(oldest_key, None)
+
+    return result
