@@ -1,186 +1,270 @@
-**ADHOKAI WEATHER ASSISTANT**
+# AI Weather Assistant
 
-An AI-powered weather assistant that understands natural-language questions, automatically selects and calls a weather tool, retrieves real-time weather information, and generates human-readable responses using Google's Gemini API.
+An AI-powered conversational weather application built using Google's Gemini API and function calling. It understands natural-language questions, retrieves weather information through Open-Meteo, and generates contextual responses.
 
----
+The application includes an asynchronous FastAPI backend, persistent conversation history using SQLite, session management, request monitoring, rate limiting, and automated tests.
 
-**FEATURES**
+## Features
 
-1. Natural-language weather queries.
-2. Automatic Gemini function/tool calling.
-3. Current weather information for cities worldwide.
-4. Weather forecasts for up to 7 days.
-5. Temperature, humidity, wind speed, precipitation, and weather conditions.
-6. Handles unrelated questions without unnecessarily calling the weather API.
-7. Input validation and API error handling.
-8. Interactive command-line interface.
+### AI Assistant
+- Natural-language weather queries.
+- Gemini function calling for automatic weather tool selection.
+- Current weather information for cities worldwide.
+- Weather forecasts for up to 7 days.
+- Conversational context and follow-up questions.
+- Handles unrelated questions without unnecessarily calling the weather API.
 
----
+### Backend API
+- Asynchronous FastAPI application.
+- REST API for conversational interactions.
+- Persistent conversation history using SQLite.
+- Multiple independent conversation sessions.
+- Session reset functionality.
+- Per-session concurrency protection.
+- Request validation and structured error handling.
+- Rate limiting to protect the chat endpoint.
+- Request ID tracking and application logging.
 
-**TECH STACK**
+### Reliability and Testing
+- Input validation for locations and forecast duration.
+- Graceful handling of API timeouts and connection failures.
+- Handling of malformed and incomplete API responses.
+- Gemini API failure handling.
+- Automated tests for assistant, API, weather tool, and GenAI workflows.
 
-Python 3.12
+## Technology Stack
 
-Google Gemini API (google-genai)
+| Category | Technologies |
+|---|---|
+| Language | Python 3.12 |
+| AI Model | Google Gemini API |
+| AI Integration | Gemini Function Calling |
+| Backend | FastAPI |
+| Server | Uvicorn |
+| Weather Data | Open-Meteo API |
+| Database | SQLite |
+| Data Validation | Pydantic |
+| Rate Limiting | SlowAPI |
+| HTTP Requests | Requests, HTTPX |
+| Environment Configuration | python-dotenv |
+| Testing | Python unittest, FastAPI TestClient |
 
-Open-Meteo Weather API
+## Architecture
 
-Requests
+The application provides two ways to interact with the AI assistant.
 
-python-dotenv
-
----
-
-**ARCHITECTURE**
+### 1. CLI Workflow
 
 1. User enters a natural-language question.
-2. Gemini understands the question and determines whether the weather tool is required.
-3. Gemini calls `get_weather` with the appropriate location and forecast duration.
-4. The weather tool uses Open-Meteo geocoding and forecast APIs to retrieve actual weather data.
-5. The structured tool result is returned to Gemini.
-6. Gemini generates a clear natural-language response.
+2. Gemini interprets the question.
+3. Gemini determines whether the weather tool is required.
+4. Gemini calls the `get_weather` function when necessary.
+5. The weather tool retrieves information from Open-Meteo.
+6. The structured result is returned to Gemini.
+7. Gemini generates a human-readable response.
 
----
+### 2. REST API Workflow
 
-**PROJECT STRUCTURE**
+1. Client sends a question to the FastAPI `/chat` endpoint.
+2. FastAPI validates the request.
+3. A session ID identifies the conversation.
+4. Previous conversation history is loaded from SQLite.
+5. Gemini processes the question and invokes the weather tool when required.
+6. Updated conversation history is saved to SQLite.
+7. FastAPI returns the assistant response and session ID.
+
+## Project Structure
 
 ```text
-adhokai-weather-agent/
+ai-weather-assistant/
+│
+├── api/
+│   ├── __init__.py
+│   ├── schemas.py
+│   ├── server.py
+│   └── test_api.py
+│
+├── database/
+│   ├── __init__.py
+│   └── conversation_store.py
 │
 ├── main.py
 ├── weather_tool.py
 ├── test_weather_tool.py
+├── test_main.py
+├── test_genai_evaluation.py
 ├── requirements.txt
 ├── .gitignore
 └── README.md
 ```
 
----
+Note: `.env`, the SQLite database, and the virtual environment are local files excluded from Git.
 
-**SETUP INSTRUCTIONS**
+## Setup Instructions
 
-**1. Clone the repository**
+### 1. Clone the repository
 
 ```bash
-git clone https://github.com/yedupatirohan/adhokai-weather-agent.git
-cd adhokai-weather-agent
+git clone https://github.com/yedupatirohan/ai-weather-assistant.git
+cd ai-weather-assistant
 ```
 
-**2. Create and activate a virtual environment**
+### 2. Create a virtual environment
 
 ```bash
 python -m venv venv
 ```
 
-Windows PowerShell:
+Activate on Windows PowerShell:
 
 ```powershell
 .\venv\Scripts\Activate.ps1
 ```
 
-**3. Install dependencies**
+### 3. Install dependencies
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-**4. Configure the Gemini API key**
+### 4. Configure environment variables
 
-Create a `.env` file in the project root and add the following configuration:
+Create a `.env` file in the project root:
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key
 GEMINI_MODEL=gemini-3.8-flash
 ```
 
-Get your API key from Google AI Studio:
+Get your Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
 
-https://aistudio.google.com/apikey
+Never commit your `.env` file or expose your API key.
 
-**5. Run the application**
+## Running the Application
+
+### Option 1: Command-Line Interface
 
 ```bash
 python main.py
 ```
 
----
+The CLI supports conversational interactions, follow-up questions, and session reset.
 
-**EXAMPLE USAGE**
+### Option 2: FastAPI Backend
 
-**Current Weather**
+Start the API server:
 
-```text
-You: What's the weather in Hyderabad?
-
-Assistant:
-
-[Tool call] get_weather
-[Tool result] Success
-
-The current weather in Hyderabad is ...
+```bash
+uvicorn api.server:app --reload
 ```
 
-**Weather Forecast**
+The server runs locally at:
 
 ```text
-You: What's the weather in London for the next 3 days?
-
-Assistant:
-
-[Tool call] get_weather
-[Tool result] Success
-
-Here is the 3-day weather forecast for London...
+http://127.0.0.1:8000
 ```
 
-**Unrelated Question**
+Interactive API documentation:
 
 ```text
-You: Explain Python inheritance with an example.
-
-Assistant:
-
-Inheritance is one of the core concepts of Object-Oriented Programming...
+http://127.0.0.1:8000/docs
 ```
 
----
+## API Endpoints
 
-**TESTING**
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | Application information |
+| GET | `/health` | Health check |
+| POST | `/chat` | Send a conversational question |
+| DELETE | `/sessions/{session_id}` | Delete a conversation session |
 
-Run the automated unit tests using:
+### Chat Endpoint
+
+**POST** `/chat`
+
+Request:
+
+```json
+{
+  "question": "What is the weather in Hyderabad?",
+  "session_id": null
+}
+```
+
+Response:
+
+```json
+{
+  "session_id": "generated-session-id",
+  "answer": "The current weather in Hyderabad is ..."
+}
+```
+
+For follow-up questions, send the returned `session_id` with the next request.
+
+### Reset Conversation
+
+**DELETE** `/sessions/{session_id}`
+
+Deletes the specified conversation history.
+
+## Testing
+
+Run the complete automated test suite:
+
+```bash
+python -m unittest discover -v
+```
+
+Run individual test modules:
 
 ```bash
 python -m unittest -v test_weather_tool
+python -m unittest -v test_main
+python -m unittest -v api.test_api
+python -m unittest -v test_genai_evaluation
 ```
 
-All 7 automated tests pass.
+**Current test results: 43 tests passing.**
 
-The test suite covers input validation, successful weather responses, invalid locations, API timeouts, and connection errors.
+| Test Module | Tests |
+|---|---:|
+| Weather tool | 14 |
+| Assistant | 8 |
+| FastAPI | 15 |
+| GenAI evaluation | 6 |
+| **Total** | **43** |
 
----
+The GenAI evaluation tests use mocked Gemini responses to verify application behavior without requiring live API calls.
 
-**APIS USED**
+## Security and Reliability
 
-Google Gemini API
+- API keys are stored in environment variables.
+- `.env` and SQLite database files are excluded through `.gitignore`.
+- Input validation prevents invalid requests.
+- Rate limiting protects the chat endpoint.
+- Session-level locks prevent concurrent requests from corrupting conversation history.
+- SQLite connections are properly managed.
+- Application logs include request IDs and execution details.
+- API errors are handled with appropriate HTTP responses.
 
-https://ai.google.dev/gemini-api/docs
+## Future Improvements
 
-Open-Meteo API
+- React.js frontend for conversational interaction.
+- Improved conversation history interface.
+- Docker containerization.
+- Cloud deployment.
+- Additional AI evaluation scenarios.
 
-https://open-meteo.com/
+## APIs Used
 
----
+- [Google Gemini API](https://ai.google.dev/gemini-api/docs)
+- [Open-Meteo Weather API](https://open-meteo.com/)
 
-**SECURITY**
+## Author
 
-API keys are stored in environment variables and must not be committed to the repository. The `.env` file is excluded through `.gitignore`.
+**Yedupati Rohan**
 
----
-
-**AUTHOR**
-
-**YEDUPATI ROHAN**
-
-GitHub: https://github.com/yedupatirohan
-
-LinkedIn: https://www.linkedin.com/in/yedupatirohan/
+- GitHub: https://github.com/yedupatirohan
+- LinkedIn: https://www.linkedin.com/in/yedupatirohan/
