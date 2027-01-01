@@ -1,4 +1,4 @@
-
+﻿
 import { useEffect, useState } from "react";
 import {
   CloudSun,
@@ -231,7 +231,7 @@ function App() {
         <div className="sidebar-top">
           <div className="brand">
             <div className="brand-icon">
-              <CloudSun size={23} />
+              <img src="/atmos-mark.svg" alt="Atmos AI logo" />
             </div>
             <div>
               <h2>Atmos AI</h2>
@@ -586,7 +586,7 @@ function App() {
             <div className="composer-bottom">
               <span>
                 <span className="composer-dot" />
-                Gemini AI · Open-Meteo
+                Gemini AI Â· Open-Meteo
               </span>
               <span>AI can make mistakes. Verify important information.</span>
             </div>
@@ -602,3 +602,4 @@ function App() {
 }
 
 export default App;
+
