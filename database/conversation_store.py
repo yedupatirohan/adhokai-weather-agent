@@ -1,30 +1,38 @@
 import json
+import os
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
+import psycopg
 from google.genai import types
 
 
 DATABASE_PATH = Path(__file__).resolve().parent / "conversations.db"
+DEFAULT_DATABASE_PATH = DATABASE_PATH
+
+
+def using_postgres() -> bool:
+    """Use PostgreSQL when configured, except for tests using a temporary SQLite path."""
+
+    return os.getenv("DATABASE_BACKEND", "sqlite").lower() == "postgres" and bool(os.getenv("DATABASE_URL")) and DATABASE_PATH == DEFAULT_DATABASE_PATH
 
 
 @contextmanager
 def get_connection():
-    """Create and safely close a SQLite database connection."""
+    """Create and safely close a PostgreSQL or SQLite connection."""
 
-    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
-
-    connection = sqlite3.connect(
-        DATABASE_PATH,
-        timeout=10,
-    )
+    if using_postgres():
+        connection = psycopg.connect(os.environ["DATABASE_URL"])
+    else:
+        DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(DATABASE_PATH, timeout=10)
 
     try:
-        connection.execute("PRAGMA journal_mode=WAL")
+        if not using_postgres():
+            connection.execute("PRAGMA journal_mode=WAL")
 
         yield connection
-
         connection.commit()
 
     except Exception:
@@ -33,6 +41,15 @@ def get_connection():
 
     finally:
         connection.close()
+
+
+def execute(connection, query: str, parameters=()):
+    """Execute SQL using the placeholder syntax required by each database."""
+
+    if using_postgres():
+        query = query.replace("?", "%s")
+
+    return connection.execute(query, parameters)
 
 
 def extract_first_user_message(conversation_history: list) -> str:
@@ -60,7 +77,8 @@ def init_db():
     """Create tables, migrate existing databases, and backfill titles."""
 
     with get_connection() as connection:
-        connection.execute(
+        execute(
+            connection,
             """
             CREATE TABLE IF NOT EXISTS conversations (
                 session_id TEXT PRIMARY KEY,
@@ -69,34 +87,44 @@ def init_db():
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
-            """
+            """,
         )
 
-        # Detect existing database columns.
-        columns = {
-            row[1]
-            for row in connection.execute(
-                "PRAGMA table_info(conversations)"
-            ).fetchall()
-        }
-
-        # Add title column to older databases.
-        if "title" not in columns:
-            connection.execute(
+        if using_postgres():
+            execute(
+                connection,
                 """
                 ALTER TABLE conversations
-                ADD COLUMN title TEXT NOT NULL
-                DEFAULT 'New conversation'
-                """
+                ADD COLUMN IF NOT EXISTS title TEXT
+                NOT NULL DEFAULT 'New conversation'
+                """,
             )
+        else:
+            columns = {
+                row[1]
+                for row in execute(
+                    connection,
+                    "PRAGMA table_info(conversations)",
+                ).fetchall()
+            }
 
-        # Generate titles for existing conversations.
-        rows = connection.execute(
+            if "title" not in columns:
+                execute(
+                    connection,
+                    """
+                    ALTER TABLE conversations
+                    ADD COLUMN title TEXT NOT NULL
+                    DEFAULT 'New conversation'
+                    """,
+                )
+
+        rows = execute(
+            connection,
             """
             SELECT session_id, history_json
             FROM conversations
             WHERE title = 'New conversation'
-            """
+            """,
         ).fetchall()
 
         for session_id, history_json in rows:
@@ -108,7 +136,8 @@ def init_db():
 
                 title = extract_first_user_message(history)
 
-                connection.execute(
+                execute(
+                    connection,
                     """
                     UPDATE conversations
                     SET title = ?
@@ -134,7 +163,8 @@ def save_history(session_id: str, conversation_history: list):
     title = extract_first_user_message(conversation_history)
 
     with get_connection() as connection:
-        connection.execute(
+        execute(
+            connection,
             """
             INSERT INTO conversations (
                 session_id,
@@ -153,11 +183,7 @@ def save_history(session_id: str, conversation_history: list):
                 END,
                 updated_at = CURRENT_TIMESTAMP
             """,
-            (
-                session_id,
-                serialized_history,
-                title,
-            ),
+            (session_id, serialized_history, title),
         )
 
 
@@ -165,7 +191,8 @@ def load_history(session_id: str) -> list | None:
     """Load and restore Gemini conversation history."""
 
     with get_connection() as connection:
-        row = connection.execute(
+        row = execute(
+            connection,
             """
             SELECT history_json
             FROM conversations
@@ -177,11 +204,9 @@ def load_history(session_id: str) -> list | None:
     if row is None:
         return None
 
-    serialized_history = json.loads(row[0])
-
     return [
         types.Content.model_validate(content)
-        for content in serialized_history
+        for content in json.loads(row[0])
     ]
 
 
@@ -191,13 +216,10 @@ def list_conversations(limit: int = 20) -> list:
     limit = max(1, min(limit, 100))
 
     with get_connection() as connection:
-        rows = connection.execute(
+        rows = execute(
+            connection,
             """
-            SELECT
-                session_id,
-                title,
-                created_at,
-                updated_at
+            SELECT session_id, title, created_at, updated_at
             FROM conversations
             ORDER BY updated_at DESC
             LIMIT ?
@@ -219,45 +241,11 @@ def list_conversations(limit: int = 20) -> list:
 def get_conversation(session_id: str) -> dict | None:
     """Retrieve a conversation with displayable messages."""
 
-    history = load_history(session_id)
-
-    if history is None:
-        return None
-
-    messages = []
-
-    for content in history:
-        role = (
-            "assistant"
-            if content.role == "model"
-            else content.role
-        )
-
-        if role not in ("user", "assistant"):
-            continue
-
-        text_parts = []
-
-        for part in content.parts or []:
-            message_text = getattr(part, "text", None)
-
-            if message_text:
-                text_parts.append(message_text)
-
-        message = "\n".join(text_parts).strip()
-
-        if message:
-            messages.append(
-                {
-                    "role": role,
-                    "text": message,
-                }
-            )
-
     with get_connection() as connection:
-        row = connection.execute(
+        row = execute(
+            connection,
             """
-            SELECT title
+            SELECT title, history_json
             FROM conversations
             WHERE session_id = ?
             """,
@@ -267,9 +255,35 @@ def get_conversation(session_id: str) -> dict | None:
     if row is None:
         return None
 
+    title, serialized_history = row
+
+    history = [
+        types.Content.model_validate(content)
+        for content in json.loads(serialized_history)
+    ]
+
+    messages = []
+
+    for content in history:
+        role = "assistant" if content.role == "model" else content.role
+
+        if role not in ("user", "assistant"):
+            continue
+
+        text_parts = [
+            part.text
+            for part in content.parts or []
+            if getattr(part, "text", None)
+        ]
+
+        message = "\n".join(text_parts).strip()
+
+        if message:
+            messages.append({"role": role, "text": message})
+
     return {
         "session_id": session_id,
-        "title": row[0],
+        "title": title,
         "messages": messages,
     }
 
@@ -278,7 +292,8 @@ def session_exists(session_id: str) -> bool:
     """Check whether a conversation session exists."""
 
     with get_connection() as connection:
-        row = connection.execute(
+        row = execute(
+            connection,
             """
             SELECT 1
             FROM conversations
@@ -294,7 +309,8 @@ def delete_session(session_id: str) -> bool:
     """Delete a conversation session."""
 
     with get_connection() as connection:
-        cursor = connection.execute(
+        cursor = execute(
+            connection,
             """
             DELETE FROM conversations
             WHERE session_id = ?

@@ -61,6 +61,11 @@ FRONTEND_ORIGINS = [
     "http://127.0.0.1:4173",
 ]
 
+# Add the deployed Vercel frontend URL when configured.
+FRONTEND_URL = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
+if FRONTEND_URL:
+    FRONTEND_ORIGINS.append(FRONTEND_URL)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=FRONTEND_ORIGINS,
@@ -89,7 +94,7 @@ def get_session_lock(session_id: str) -> asyncio.Lock:
     return SESSION_LOCKS[session_id]
 
 
-# Initialize SQLite database.
+# Initialize the configured conversation database.
 init_db()
 
 
