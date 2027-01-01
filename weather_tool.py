@@ -1,4 +1,4 @@
-﻿import copy
+import copy
 import logging
 import threading
 import time
@@ -259,8 +259,11 @@ def _fetch_weather_uncached(location: str, forecast_days: int = 1) -> dict:
 
         if status_code == 429:
             logger.warning(
-                "Weather service rate limit reached | location=%s",
+                "Weather API 429 | location=%s | response=%s | retry_after=%s | remaining=%s",
                 location,
+                str(exc.response.text)[:1000] if exc.response is not None else "No response body",
+                exc.response.headers.get("Retry-After") if exc.response is not None else None,
+                exc.response.headers.get("X-RateLimit-Remaining") if exc.response is not None else None,
             )
             return {
                 "success": False,
