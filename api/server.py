@@ -5,6 +5,8 @@ import time
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
@@ -17,6 +19,8 @@ from database.conversation_store import (
     load_history,
     save_history,
     delete_session,
+    list_conversations,
+    get_conversation,
 )
 
 
@@ -38,6 +42,7 @@ CHAT_RATE_LIMIT = os.getenv("CHAT_RATE_LIMIT", "10/minute")
 limiter = Limiter(key_func=get_remote_address)
 
 
+# Initialize FastAPI application.
 app = FastAPI(
     title="AI Weather Assistant API",
     description=(
@@ -45,6 +50,23 @@ app = FastAPI(
         "and real-time weather data."
     ),
     version="1.0.0",
+)
+
+
+# Configure CORS for the React frontend.
+FRONTEND_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=FRONTEND_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type"],
 )
 
 
@@ -129,6 +151,63 @@ def health_check():
         status="healthy",
         message="The API is operational.",
     )
+
+
+# Retrieve recent conversations.
+@app.get("/conversations")
+def get_recent_conversations(limit: int = 20):
+
+    if limit < 1 or limit > 100:
+        raise HTTPException(
+            status_code=422,
+            detail="Limit must be between 1 and 100.",
+        )
+
+    try:
+        conversations = list_conversations(limit=limit)
+
+        return {
+            "conversations": conversations,
+            "count": len(conversations),
+        }
+
+    except Exception:
+        logger.exception("Failed to retrieve conversations.")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Could not retrieve conversations.",
+        )
+
+
+# Retrieve a conversation and its messages.
+@app.get("/conversations/{session_id}")
+def get_conversation_details(session_id: str):
+
+    try:
+        conversation = get_conversation(session_id)
+
+        if conversation is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Conversation not found.",
+            )
+
+        return conversation
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        logger.exception(
+            "Failed to retrieve conversation | session_id=%s",
+            session_id,
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Could not retrieve conversation details.",
+        )
 
 
 @app.post("/chat", response_model=ChatResponse)
